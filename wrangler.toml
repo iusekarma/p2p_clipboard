@@ -2,6 +2,10 @@ name = "p2p-clipboard"
 main = "worker.js"
 compatibility_date = "2025-12-01"
 
+# Static files (link preview image). Anything not found here goes to worker.js.
+[assets]
+directory = "./public"
+
 [[durable_objects.bindings]]
 name = "ROOMS"
 class_name = "Room"

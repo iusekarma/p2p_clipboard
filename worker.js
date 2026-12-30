@@ -60,7 +60,8 @@ export default {
       "form-action 'none'",
       "frame-ancestors 'none'",
     ].join("; ");
-    return new Response(HTML, {
+    // Link previews need absolute URLs.
+    return new Response(HTML.replaceAll("__ORIGIN__", url.origin), {
       headers: {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-cache",
@@ -215,7 +216,19 @@ const HTML = String.raw`<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#010102">
-<title>Clipboard</title>
+<title>P2P Board</title>
+<meta name="description" content="Move text, code and photos between your devices. End-to-end encrypted in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="P2P Board">
+<meta property="og:title" content="P2P Board">
+<meta property="og:description" content="Move text, code and photos between your devices. End-to-end encrypted in your browser.">
+<meta property="og:url" content="__ORIGIN__/">
+<meta property="og:image" content="__ORIGIN__/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="P2P Board: move text and photos between your devices">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235e6ad2'/%3E%3Cg transform='translate(6.4 6.4) scale(.8)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='2' width='8' height='4' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3C/g%3E%3C/svg%3E">
 <style>
   :root, [data-theme="dark"] {
     --canvas: #010102; --s1: #0f1011; --s2: #141516; --s3: #18191a; --s4: #1e1f21;
@@ -546,7 +559,7 @@ const HTML = String.raw`<!DOCTYPE html>
 <!-- ============ Lobby ============ -->
 <div id="lobby" class="hidden">
   <div class="topbar">
-    <div class="brand"><span class="mark" data-icon="clip"></span>Clipboard</div>
+    <div class="brand"><span class="mark" data-icon="clip"></span>P2P Board</div>
     <div style="display:flex;gap:6px;align-items:center">
       <button class="me-chip" id="lobbyMe" type="button" title="Change your name"></button>
       <button class="icon-btn" id="lobbySettings" type="button" aria-label="Settings" title="Settings" data-icon="settings"></button>
@@ -2205,7 +2218,7 @@ const HTML = String.raw`<!DOCTYPE html>
       copyField(session.secret, "room code"),
       copyField(link, "link"),
       canShare ? h("button", { class: "btn primary lg block", type: "button", html: icon("share") + "Share invite…", onclick: function () {
-        navigator.share({ title: "Join my clipboard room", text: "Room code: " + session.secret, url: link }).catch(function () {});
+        navigator.share({ title: "Join my P2P Board room", text: "Room code: " + session.secret, url: link }).catch(function () {});
       } }) : null,
       h("div", { class: "warn-note" }, [h("span", { html: icon("info") }), h("span", { class: "caption", text: "Anyone with this code or link can read and send messages in the room. Only share it with people and devices you trust." })])
     ]);
@@ -2378,7 +2391,7 @@ const HTML = String.raw`<!DOCTYPE html>
   // Routing
   // =====================================================================
   function updateTitle() {
-    var base = session ? session.secret + " · Clipboard" : "Clipboard";
+    var base = session ? session.secret + " · P2P Board" : "P2P Board";
     document.title = (unread ? "(" + unread + ") " : "") + base;
   }
   document.addEventListener("visibilitychange", function () {
