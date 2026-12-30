@@ -399,7 +399,7 @@ const HTML = String.raw`<!DOCTYPE html>
   [data-theme="light"] .read-more { color: var(--primary); }
   .read-more:hover { text-decoration: underline; }
   .bubble.image { padding: 4px; line-height: 0; width: fit-content; }
-  .bubble.image img { display: block; max-width: min(420px, 64vw); max-height: 420px; width: auto; height: auto; border-radius: 9px; cursor: zoom-in; background: var(--s3); }
+  .bubble.image img { display: block; max-width: 100%; max-height: 420px; height: auto; border-radius: 9px; cursor: zoom-in; background: var(--s3); }
   .msg.flash .bubble { animation: flash 1.4s ease-out; }
   @keyframes flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 40%, transparent); } }
   /* Sticky: beside long messages the buttons follow whatever part is on screen. */
@@ -1802,7 +1802,10 @@ const HTML = String.raw`<!DOCTYPE html>
     var bubble;
     if (c.kind === "image") {
       var img = h("img", { src: urlFor(c), alt: c.name, loading: "lazy", decoding: "async" });
-      if (c.w && c.h) { img.width = c.w; img.height = c.h; }
+      if (c.w && c.h) { // fit in 420x420; the CSS max-width shrinks it further on narrow screens
+        var fit = Math.min(1, 420 / c.w, 420 / c.h);
+        img.width = Math.max(1, Math.round(c.w * fit)); img.height = Math.max(1, Math.round(c.h * fit));
+      }
       img.addEventListener("click", function () { openLightbox(c); });
       bubble = h("div", { class: "bubble image" }, [img]);
     } else {
