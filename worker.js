@@ -392,17 +392,39 @@ const HTML = String.raw`<!DOCTYPE html>
   .msg.mine .bubble { border-top-right-radius: 4px; }
   .msg.grouped:not(.mine) .bubble { border-top-left-radius: 12px; }
   .msg.grouped.mine .bubble { border-top-right-radius: 12px; }
-  .bubble.plain { white-space: pre-wrap; }
+  .msg-text.plain { white-space: pre-wrap; }
+  .msg-text.clamped { max-height: 320px; overflow: hidden;
+    -webkit-mask-image: linear-gradient(#000 calc(100% - 72px), transparent); mask-image: linear-gradient(#000 calc(100% - 72px), transparent); }
+  .read-more { display: block; margin: 6px 0 0; padding: 4px 0; border: 0; background: none; color: var(--primary-hover); font-size: 13px; font-weight: 500; }
+  [data-theme="light"] .read-more { color: var(--primary); }
+  .read-more:hover { text-decoration: underline; }
   .bubble.image { padding: 4px; line-height: 0; width: fit-content; }
   .bubble.image img { display: block; max-width: min(420px, 64vw); max-height: 420px; width: auto; height: auto; border-radius: 9px; cursor: zoom-in; background: var(--s3); }
   .msg.flash .bubble { animation: flash 1.4s ease-out; }
   @keyframes flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 40%, transparent); } }
-  .msg-actions { display: flex; gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid var(--line); background: var(--s2);
-    opacity: 0; transition: opacity .12s; align-self: center; }
-  .msg:hover .msg-actions, .msg:focus-within .msg-actions { opacity: 1; }
-  @media (hover: none) {
-    .msg-actions { opacity: 1; border-color: transparent; background: transparent; }
+  /* Sticky: beside long messages the buttons follow whatever part is on screen. */
+  .msg-actions { display: flex; flex: none; gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid transparent;
+    position: sticky; top: 8px; align-self: flex-start; margin: 3px 0; transition: background .12s, border-color .12s; }
+  @media (hover: hover) {
+    .msg:hover .msg-actions, .msg:focus-within .msg-actions { border-color: var(--line); background: var(--s2); }
   }
+
+  /* ---------- Selecting messages ---------- */
+  .msg-check { display: none; flex: none; width: 20px; height: 20px; padding: 0; place-items: center; position: sticky; top: 10px; margin-top: 9px;
+    border-radius: 6px; border: 1.5px solid var(--line3); background: var(--s1); color: transparent; }
+  .msg-check svg.i { width: 12px; height: 12px; stroke-width: 3; }
+  .msg.mine .msg-check { order: 1; margin-right: auto; }
+  .msg.selected .msg-check { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .selecting .msg-check { display: grid; }
+  .selecting .msg { cursor: pointer; user-select: none; -webkit-user-select: none; }
+  .selecting .msg-actions { display: none; }
+  .selecting .msg.selected .bubble { border-color: var(--primary); }
+  .selecting .composer { display: none; }
+  .select-bar { display: none; flex: none; padding: 8px 16px calc(12px + env(safe-area-inset-bottom)); }
+  .selecting .select-bar { display: block; }
+  .select-inner { max-width: 840px; margin: 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 14px;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--s1); }
+  .select-inner #selectCount { flex: 1; min-width: 0; font-weight: 500; }
 
   /* ---------- Markdown ---------- */
   .md > :first-child { margin-top: 0 !important; }
@@ -451,6 +473,9 @@ const HTML = String.raw`<!DOCTYPE html>
   .prompt b { font-weight: 600; }
   .prompt .caption { margin-top: 2px; }
   .prompt-actions { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; flex-wrap: wrap; }
+
+  .del-preview { max-height: 84px; overflow: hidden; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--s2);
+    color: var(--ink2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
   /* ---------- Composer ---------- */
   .composer { flex: none; padding: 8px 16px calc(12px + env(safe-area-inset-bottom)); }
@@ -550,6 +575,7 @@ const HTML = String.raw`<!DOCTYPE html>
     .composer { padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
     .msg-body { max-width: 86%; }
     .avatar-space, .msg:not(.mine) > .avatar { width: 26px; height: 26px; }
+    .select-bar { padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); }
     .composer-hint .hint-keys { display: none; }
   }
 </style>
@@ -606,6 +632,7 @@ const HTML = String.raw`<!DOCTYPE html>
     <div class="head-actions">
       <button class="btn ghost hide-sm" id="membersBtn" type="button" title="People in this room"><span class="avatars" id="avatarStack"></span><span id="memberCount"></span></button>
       <button class="btn primary" id="inviteBtn" type="button"><span data-icon="userPlus"></span><span class="hide-sm">Invite</span></button>
+      <button class="icon-btn" id="selectBtn" type="button" aria-label="Select messages" aria-pressed="false" title="Select messages" data-icon="select"></button>
       <button class="icon-btn" id="settingsBtn" type="button" aria-label="Settings" title="Settings" data-icon="settings"></button>
     </div>
   </div>
@@ -628,6 +655,14 @@ const HTML = String.raw`<!DOCTYPE html>
         <button class="send-btn" id="sendBtn" type="button" aria-label="Send" title="Send" data-icon="send" disabled></button>
       </div>
       <div class="composer-hint"><span id="hintLeft">Markdown supported</span><span class="hint-keys" id="hintKeys"></span></div>
+    </div>
+  </div>
+  <div class="select-bar">
+    <div class="select-inner">
+      <span id="selectCount" aria-live="polite"></span>
+      <button class="btn ghost" id="selectAll" type="button"></button>
+      <button class="btn" id="selectCancel" type="button">Cancel</button>
+      <button class="btn danger" id="selectDelete" type="button"><span data-icon="trash"></span>Delete</button>
     </div>
   </div>
 </div>
@@ -730,6 +765,7 @@ const HTML = String.raw`<!DOCTYPE html>
     clip: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    select: '<path d="M21 11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/><path d="m8 11 4 4L22 5"/>',
     trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/>',
     download: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
@@ -1544,12 +1580,12 @@ const HTML = String.raw`<!DOCTYPE html>
     render({ incoming: opts.incoming, scroll: opts.scroll });
     return added.filter(function (c) { return keep[c.id]; }).length;
   }
-  function removeClip(id) {
-    var before = clips.length;
-    clips = clips.filter(function (c) { return c.id !== id; });
-    if (clips.length === before) return;
-    dbDelete(session.id, [id]);
-    forget(id);
+  function removeClips(ids) {
+    var gone = clips.filter(function (c) { return ids.indexOf(c.id) >= 0; }).map(function (c) { return c.id; });
+    if (!gone.length) return;
+    clips = clips.filter(function (c) { return gone.indexOf(c.id) < 0; });
+    dbDelete(session.id, gone);
+    gone.forEach(forget);
     render();
   }
   function clearClips() {
@@ -1690,6 +1726,78 @@ const HTML = String.raw`<!DOCTYPE html>
     return b;
   }
 
+  // Long messages are cut to CLAMP_PX (same as .msg-text.clamped) with a "Read more" button.
+  // Ones only slightly taller than that are shown whole.
+  var CLAMP_PX = 320, CLAMP_SLACK = 80, expanded = {}, clampWidth = 0;
+  function clampLong() {
+    var rows = Array.from(list.querySelectorAll(".msg-text")).map(function (el) {
+      return { el: el, long: el.scrollHeight > CLAMP_PX + CLAMP_SLACK };
+    });
+    rows.forEach(function (r) {
+      var open = !!expanded[r.el.closest(".msg").dataset.id], more = r.el.nextElementSibling;
+      r.el.classList.toggle("clamped", r.long && !open);
+      more.classList.toggle("hidden", !r.long);
+      more.textContent = open ? "Show less" : "Read more";
+      more.setAttribute("aria-expanded", String(open));
+    });
+  }
+  function toggleLong(id, bubble) {
+    var view = scroller.getBoundingClientRect().top, top = bubble.getBoundingClientRect().top;
+    if (expanded[id]) { delete expanded[id]; top = Math.max(top, view + 8); } // don't lose the message when it shrinks
+    else expanded[id] = true;
+    clampLong();
+    scroller.scrollTop += bubble.getBoundingClientRect().top - top;
+  }
+  // Heights depend on the width (rotation, resize, or the room becoming visible).
+  new ResizeObserver(function () {
+    if (list.clientWidth === clampWidth) return;
+    clampWidth = list.clientWidth;
+    var stick = nearBottom();
+    clampLong();
+    if (stick) scrollBottom();
+  }).observe(list);
+
+  // ---------- Selecting messages ----------
+  var selected = null; // { clip id: true } while selecting, otherwise null
+  function setSelecting(on) { selected = on ? {} : null; syncSelection(); }
+  function syncSelection() {
+    if (selected) {
+      var keep = {};
+      clips.forEach(function (c) { if (selected[c.id]) keep[c.id] = true; }); // some may have expired or been deleted
+      selected = clips.length ? keep : null;
+    }
+    var n = selected ? Object.keys(selected).length : 0;
+    $("chat").classList.toggle("selecting", !!selected);
+    $("selectBtn").disabled = !clips.length;
+    $("selectBtn").setAttribute("aria-pressed", String(!!selected));
+    $("selectCount").textContent = n ? n + " selected" : "Select messages";
+    $("selectAll").textContent = n && n === clips.length ? "Select none" : "Select all";
+    $("selectDelete").disabled = !n;
+    list.querySelectorAll(".msg").forEach(function (el) {
+      var on = !!(selected && selected[el.dataset.id]);
+      el.classList.toggle("selected", on);
+      el.querySelector(".msg-check").setAttribute("aria-checked", String(on));
+    });
+  }
+  // While selecting, a click anywhere on a message toggles it (links, photos and code buttons don't fire).
+  // "Read more" still works, so a message can be checked before it's deleted.
+  list.addEventListener("click", function (e) {
+    var el = selected && e.target.closest(".msg");
+    if (!el || e.target.closest(".read-more")) return;
+    e.preventDefault(); e.stopPropagation();
+    if (selected[el.dataset.id]) delete selected[el.dataset.id]; else selected[el.dataset.id] = true;
+    syncSelection();
+  }, true);
+  $("selectBtn").onclick = function () { setSelecting(!selected); };
+  $("selectCancel").onclick = function () { setSelecting(false); };
+  $("selectAll").onclick = function () {
+    var all = Object.keys(selected).length === clips.length;
+    selected = {};
+    if (!all) clips.forEach(function (c) { selected[c.id] = true; });
+    syncSelection();
+  };
+  $("selectDelete").onclick = function () { confirmDelete(clips.filter(function (c) { return selected[c.id]; })); };
+
   function messageEl(c, mine, grouped) {
     var bubble;
     if (c.kind === "image") {
@@ -1697,11 +1805,18 @@ const HTML = String.raw`<!DOCTYPE html>
       if (c.w && c.h) { img.width = c.w; img.height = c.h; }
       img.addEventListener("click", function () { openLightbox(c); });
       bubble = h("div", { class: "bubble image" }, [img]);
-    } else if (settings.markdown) {
-      if (!mdCache[c.id]) mdCache[c.id] = MD.render(c.text);
-      bubble = h("div", { class: "bubble md", html: mdCache[c.id] });
     } else {
-      bubble = h("div", { class: "bubble plain", text: c.text });
+      var body;
+      if (settings.markdown) {
+        if (!mdCache[c.id]) mdCache[c.id] = MD.render(c.text);
+        body = h("div", { class: "msg-text md", html: mdCache[c.id] });
+      } else {
+        body = h("div", { class: "msg-text plain", text: c.text });
+      }
+      // clampLong() reveals the button if the message turns out to be too tall.
+      var more = h("button", { class: "read-more hidden", type: "button" });
+      more.addEventListener("click", function () { toggleLong(c.id, bubble); });
+      bubble = h("div", { class: "bubble" }, [body, more]);
     }
     bubble.title = fmtFull(c.ts);
     var actions = h("div", { class: "msg-actions" }, [
@@ -1710,13 +1825,14 @@ const HTML = String.raw`<!DOCTYPE html>
         if (ok) flashIcon(b); else toast(c.kind === "image" ? "This browser can't copy images. Use Save instead" : "Couldn't copy. Select the text instead");
       }),
       c.kind === "image" ? actionBtn("download", "Save image", function () { saveImage(c); }) : null,
-      actionBtn("trash", "Delete from this device", function () { removeClip(c.id); toast("Deleted from this device only"); })
+      actionBtn("trash", "Delete from this device", function () { confirmDelete([c]); })
     ]);
     var head = grouped ? null : h("div", { class: "msg-head" }, [
       mine ? null : h("span", { class: "msg-name", text: c.from }),
       h("span", { class: "msg-time", text: fmtTime(c.ts) })
     ]);
     return h("div", { class: "msg" + (mine ? " mine" : "") + (grouped ? " grouped" : "") + (c.id === flashId ? " flash" : ""), "data-id": c.id }, [
+      h("button", { class: "msg-check", type: "button", role: "checkbox", "aria-checked": "false", "aria-label": "Select message", html: icon("check") }),
       mine ? null : (grouped ? h("div", { class: "avatar-space" }) : avatar(c.from)),
       h("div", { class: "msg-body" }, [head, h("div", { class: "bubble-row" }, [bubble, actions])])
     ]);
@@ -1754,7 +1870,7 @@ const HTML = String.raw`<!DOCTYPE html>
 
   function render(opts) {
     opts = opts || {};
-    if (!session && !clips.length) { list.innerHTML = ""; return; }
+    if (!session && !clips.length) { list.innerHTML = ""; syncSelection(); return; }
     var stick = opts.scroll || nearBottom();
     var items = clips.map(function (c) { return { ts: c.ts, c: c }; })
       .concat(events.map(function (e) { return { ts: e.ts, e: e }; }))
@@ -1772,6 +1888,8 @@ const HTML = String.raw`<!DOCTYPE html>
       prev = { mine: mine, who: who(c), ts: c.ts };
     });
     flashId = null;
+    syncSelection();
+    clampLong();
     if (stick) requestAnimationFrame(scrollBottom);
     else if (opts.incoming) $("jump").classList.remove("hidden");
   }
@@ -2013,6 +2131,7 @@ const HTML = String.raw`<!DOCTYPE html>
     if (!settings.photos) { toast("Photos are turned off in settings"); return; }
     var imgs = Array.prototype.filter.call(files, function (f) { return f && (f.type || "").indexOf("image/") === 0; });
     if (!imgs.length) { toast("Only images can be attached"); return; }
+    if (selected) setSelecting(false); // bring the composer back
     imgs.forEach(function (f) { pending.push({ file: f, url: URL.createObjectURL(f) }); });
     renderTray();
     input.focus();
@@ -2082,6 +2201,7 @@ const HTML = String.raw`<!DOCTYPE html>
     var text = dt.getData("text");
     if (text) {
       e.preventDefault();
+      if (selected) setSelecting(false); // bring the composer back
       input.focus();
       input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
       autoGrow();
@@ -2124,7 +2244,11 @@ const HTML = String.raw`<!DOCTYPE html>
     if (top && !top._locked) { top._close(); return true; }
     return false;
   }
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && closeTop()) e.preventDefault(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (closeTop()) e.preventDefault();
+    else if (selected) { setSelecting(false); e.preventDefault(); }
+  });
 
   function modalShell(title, body, closable) {
     return h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": title }, [
@@ -2134,6 +2258,28 @@ const HTML = String.raw`<!DOCTYPE html>
       ]),
       h("div", { class: "modal-body" }, [body])
     ]);
+  }
+
+  // ---------- Delete a message ----------
+  function confirmDelete(items) {
+    var c = items[0], n = items.length, image = c.kind === "image", text = image ? c.name : c.text.trim();
+    var title = n > 1 ? "Delete " + n + " messages?" : image ? "Delete this photo?" : "Delete this message?";
+    var note = n > 1 ? "They're removed from this device only. Everyone else keeps their copies."
+      : "It's removed from this device only. Everyone else keeps their copy.";
+    function remove() {
+      close();
+      removeClips(items.map(function (x) { return x.id; }));
+      if (selected) setSelecting(false);
+      toast(n > 1 ? n + " messages deleted from this device only" : "Deleted from this device only");
+    }
+    var close = overlay(modalShell(title, h("div", { class: "stack" }, [
+      n > 1 ? null : h("div", { class: "del-preview", text: text.slice(0, 140) + (text.length > 140 ? "…" : "") }),
+      h("div", { class: "caption", text: note }),
+      h("div", { class: "prompt-actions" }, [
+        h("button", { class: "btn", type: "button", text: "Cancel", autofocus: "true", onclick: function () { close(); } }),
+        h("button", { class: "btn danger", type: "button", text: "Delete", onclick: remove })
+      ])
+    ])));
   }
 
   // ---------- Name ----------
@@ -2422,6 +2568,7 @@ const HTML = String.raw`<!DOCTYPE html>
     $("chat").classList.remove("hidden");
     $("roomCode").textContent = secret;
     list.innerHTML = "";
+    setSelecting(false);
     renderTray(); updateHints(); renderPresence();
 
     if (!window.isSecureContext || !crypto.subtle) {
