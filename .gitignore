@@ -1,0 +1,26 @@
+# Wrangler local state (local rooms, old server-stored clips, dev logs)
+.wrangler/
+.wrangler-backup/
+
+# Secrets and local variables (TURN credentials, ROOM_EXPIRE_MS overrides, ...)
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+
+# Dependencies
+node_modules/
+
+# Backups of earlier versions of the worker
+*.bak.js
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
